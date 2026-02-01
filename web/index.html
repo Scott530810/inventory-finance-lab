@@ -1,0 +1,299 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>進銷存/財會 操作介面</title>
+  <style>
+    :root {
+      --bg: #f5f3ee;
+      --ink: #1f1f1f;
+      --accent: #c06b3e;
+      --muted: #7a6f66;
+      --card: #fffaf3;
+      --line: #e2d6c8;
+    }
+    body {
+      margin: 0;
+      font-family: "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
+      background: radial-gradient(circle at 20% 0%, #fff3e8, #f5f3ee 45%, #efe9e1 100%);
+      color: var(--ink);
+    }
+    header {
+      padding: 32px 24px 12px;
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: 1px; }
+    p { margin: 0; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      padding: 16px 24px 40px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.05);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 18px; }
+    label { display: block; font-size: 12px; margin: 8px 0 4px; color: var(--muted); }
+    input, select, button {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+    }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    .rows {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--muted);
+      white-space: pre-wrap;
+    }
+    .status {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status.ok { color: #2f6f3a; }
+    .status.err { color: #9b2c2c; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>進銷存 + 財會 操作介面</h1>
+    <p>流程：採購單 → 收貨 → 自動入庫（交易式庫存）</p>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>建立採購單</h2>
+      <label>採購單號</label><input id="po_number" placeholder="PO-2026-0001" />
+      <label>供應商名稱</label><select id="po_supplier"></select>
+      <label>幣別</label><select id="po_currency"><option>USD</option><option>JPY</option><option>EUR</option><option>TWD</option></select>
+      <label>日期</label><input id="po_date" type="date" />
+      <label>備註</label><input id="po_note" />
+      <button onclick="createPO()">建立採購單</button>
+      <div class="status" id="po_status"></div>
+    </div>
+
+    <div class="card">
+      <h2>採購單明細</h2>
+      <label>採購單號</label><select id="pol_po"></select>
+      <label>料號</label><select id="pol_item"></select>
+      <label>數量</label><input id="pol_qty" type="number" />
+      <label>原幣單價</label><input id="pol_price" type="number" step="0.0001" />
+      <button onclick="createPOLine()">新增明細</button>
+      <div class="status" id="pol_status"></div>
+    </div>
+
+    <div class="card">
+      <h2>收貨單</h2>
+      <label>收貨單號</label><input id="gr_number" placeholder="GR-2026-0001" />
+      <label>採購單號</label><select id="gr_po"></select>
+      <label>批次號</label><select id="gr_batch"></select>
+      <label>庫位</label><select id="gr_location"></select>
+      <label>貨架</label><select id="gr_shelf"></select>
+      <label>日期</label><input id="gr_date" type="date" />
+      <label>備註</label><input id="gr_note" />
+      <button onclick="createGR()">建立收貨單</button>
+      <div class="status" id="gr_status"></div>
+    </div>
+
+    <div class="card">
+      <h2>收貨明細（自動入庫）</h2>
+      <label>收貨單號</label><select id="grl_number"></select>
+      <label>料號</label><select id="grl_item"></select>
+      <label>數量</label><input id="grl_qty" type="number" />
+      <label>單位成本 (TWD)</label><input id="grl_cost" type="number" />
+      <button onclick="createGRLine()">新增明細並入庫</button>
+      <div class="status" id="grl_status"></div>
+    </div>
+
+    <div class="card">
+      <h2>庫存查詢</h2>
+      <label>料號（可空）</label><select id="stock_item"></select>
+      <button onclick="queryStock()">查詢</button>
+      <div class="rows" id="stock_rows"></div>
+    </div>
+  </div>
+
+  <script>
+    const api = "http://localhost:8001";
+    const today = new Date().toISOString().slice(0, 10);
+    po_date.value = today;
+    gr_date.value = today;
+
+    async function loadLists() {
+      await Promise.all([
+        fillSuppliers(),
+        fillItems(),
+        fillLocations(),
+        fillShelves(),
+        fillPOs(),
+        fillBatches(),
+        fillReceipts(),
+        fillStockItems()
+      ]);
+    }
+
+    async function createPO() {
+      await postJson(`${api}/purchase-orders`, {
+        po_number: po_number.value,
+        supplier_name: po_supplier.value,
+        currency: po_currency.value,
+        po_date: po_date.value,
+        note: po_note.value
+      }, po_status);
+      await fillPOs();
+    }
+
+    async function createPOLine() {
+      await postJson(`${api}/purchase-order-lines`, {
+        po_number: pol_po.value,
+        item_id: pol_item.value,
+        qty: Number(pol_qty.value),
+        unit_price_foreign: Number(pol_price.value)
+      }, pol_status);
+    }
+
+    async function createGR() {
+      await postJson(`${api}/goods-receipts`, {
+        receipt_number: gr_number.value,
+        po_number: gr_po.value || null,
+        batch_code: gr_batch.value || null,
+        location_name: gr_location.value,
+        shelf_code: gr_shelf.value || null,
+        receipt_date: gr_date.value,
+        note: gr_note.value
+      }, gr_status);
+      await fillReceipts();
+    }
+
+    async function createGRLine() {
+      await postJson(`${api}/goods-receipt-lines`, {
+        receipt_number: grl_number.value,
+        item_id: grl_item.value,
+        qty: Number(grl_qty.value),
+        unit_cost_twd: Number(grl_cost.value)
+      }, grl_status);
+    }
+
+    async function queryStock() {
+      await postJson(`${api}/stock`, { item_id: stock_item.value || null }, stock_rows, true);
+    }
+
+    async function fillSuppliers() {
+      const res = await fetch(`${api}/suppliers`);
+      const data = await res.json();
+      fillSelect(po_supplier, data.rows);
+    }
+
+    async function fillItems() {
+      const res = await fetch(`${api}/items`);
+      const data = await res.json();
+      const rows = data.rows.map(r => ({ value: r.item_id, label: `${r.item_id} - ${r.name}` }));
+      fillSelect(pol_item, rows, true);
+      fillSelect(grl_item, rows, true);
+      fillSelect(stock_item, rows, true, true);
+    }
+
+    async function fillLocations() {
+      const res = await fetch(`${api}/locations`);
+      const data = await res.json();
+      fillSelect(gr_location, data.rows);
+    }
+
+    async function fillShelves() {
+      const res = await fetch(`${api}/shelves`);
+      const data = await res.json();
+      fillSelect(gr_shelf, data.rows, true);
+    }
+
+    async function fillPOs() {
+      const res = await fetch(`${api}/purchase-orders`);
+      const data = await res.json();
+      fillSelect(pol_po, data.rows);
+      fillSelect(gr_po, data.rows, true);
+    }
+
+    async function fillBatches() {
+      const res = await fetch(`${api}/batches`);
+      const data = await res.json();
+      fillSelect(gr_batch, data.rows, true);
+    }
+
+    async function fillReceipts() {
+      const res = await fetch(`${api}/receipts`);
+      const data = await res.json();
+      fillSelect(grl_number, data.rows);
+    }
+
+    async function fillStockItems() {
+      const res = await fetch(`${api}/items`);
+      const data = await res.json();
+      const rows = data.rows.map(r => ({ value: r.item_id, label: `${r.item_id} - ${r.name}` }));
+      fillSelect(stock_item, rows, true, true);
+    }
+
+    function fillSelect(el, rows, allowEmpty, emptyIsAll) {
+      el.innerHTML = "";
+      if (allowEmpty) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = emptyIsAll ? "全部" : "(可不選)";
+        el.appendChild(opt);
+      }
+      rows.forEach(r => {
+        const opt = document.createElement("option");
+        if (typeof r === "string") {
+          opt.value = r;
+          opt.textContent = r;
+        } else {
+          opt.value = r.value;
+          opt.textContent = r.label;
+        }
+        el.appendChild(opt);
+      });
+    }
+
+    async function postJson(url, payload, statusEl, isQuery) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+        const text = await res.text();
+        if (isQuery) {
+          statusEl.textContent = text;
+          statusEl.className = "rows";
+          return;
+        }
+        if (res.ok) {
+          statusEl.textContent = "成功: " + text;
+          statusEl.className = "status ok";
+        } else {
+          statusEl.textContent = "失敗: " + text;
+          statusEl.className = "status err";
+        }
+      } catch (err) {
+        statusEl.textContent = "失敗: 無法連線到 API";
+        statusEl.className = "status err";
+      }
+    }
+
+    loadLists();
+  </script>
+</body>
+</html>

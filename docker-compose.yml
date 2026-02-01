@@ -1,0 +1,36 @@
+﻿services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: inventory_finance
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./docker/init/00_init.sql:/docker-entrypoint-initdb.d/00_init.sql:ro
+      - ./schema:/docker-entrypoint-initdb.d/schema:ro
+      - ./seed:/docker-entrypoint-initdb.d/seed:ro
+
+  api:
+    build:
+      context: ./api
+    environment:
+      DB_DSN: postgresql://postgres:postgres@db:5432/inventory_finance
+    ports:
+      - "8001:8001"
+    depends_on:
+      - db
+
+  web:
+    image: nginx:alpine
+    ports:
+      - "8000:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+    depends_on:
+      - api
+
+volumes:
+  db_data:
