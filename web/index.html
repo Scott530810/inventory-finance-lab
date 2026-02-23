@@ -1,299 +1,596 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>進銷存/財會 操作介面</title>
+  <title>進銷存 + 財會系統</title>
   <style>
     :root {
-      --bg: #f5f3ee;
-      --ink: #1f1f1f;
-      --accent: #c06b3e;
-      --muted: #7a6f66;
-      --card: #fffaf3;
-      --line: #e2d6c8;
+      --bg: #f5f3ee; --ink: #1f1f1f; --accent: #c06b3e;
+      --muted: #7a6f66; --card: #fffaf3; --line: #e2d6c8;
+      --green: #2f6f3a; --red: #9b2c2c; --blue: #2563eb;
     }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
       background: radial-gradient(circle at 20% 0%, #fff3e8, #f5f3ee 45%, #efe9e1 100%);
       color: var(--ink);
     }
-    header {
-      padding: 32px 24px 12px;
+    header { padding: 24px 24px 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 24px; letter-spacing: 1px; }
+    .health { font-size: 12px; color: var(--muted); }
+    .health.ok { color: var(--green); }
+    .health.err { color: var(--red); }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 0; padding: 0 24px; border-bottom: 2px solid var(--line); margin-bottom: 16px; }
+    .tab {
+      padding: 10px 20px; cursor: pointer; font-size: 14px;
+      border: none; background: none; color: var(--muted);
+      border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.2s;
     }
-    h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: 1px; }
-    p { margin: 0; color: var(--muted); }
+    .tab:hover { color: var(--ink); }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: bold; }
+    .tab-content { display: none; padding: 0 24px 40px; }
+    .tab-content.active { display: block; }
+
     .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 16px;
-      padding: 16px 24px 40px;
     }
     .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 16px;
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 16px;
       box-shadow: 0 6px 20px rgba(0,0,0,0.05);
     }
-    .card h2 { margin: 0 0 12px; font-size: 18px; }
-    label { display: block; font-size: 12px; margin: 8px 0 4px; color: var(--muted); }
-    input, select, button {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      font-size: 14px;
-      background: #fff;
-    }
+    .card h2 { margin: 0 0 12px; font-size: 17px; }
+    label { display: block; font-size: 12px; margin: 8px 0 3px; color: var(--muted); }
+    input, select { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
     button {
-      background: var(--accent);
-      color: white;
-      border: none;
-      cursor: pointer;
-      margin-top: 10px;
+      width: 100%; padding: 9px; background: var(--accent); color: white;
+      border: none; border-radius: 8px; cursor: pointer; margin-top: 10px; font-size: 14px;
     }
-    .rows {
-      margin-top: 10px;
-      font-size: 13px;
-      color: var(--muted);
-      white-space: pre-wrap;
-    }
-    .status {
-      margin-top: 8px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-    .status.ok { color: #2f6f3a; }
-    .status.err { color: #9b2c2c; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: var(--blue); }
+    .status { margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .status.ok { color: var(--green); }
+    .status.err { color: var(--red); }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+    th { background: var(--accent); color: white; padding: 8px 10px; text-align: left; white-space: nowrap; }
+    td { padding: 7px 10px; border-bottom: 1px solid var(--line); }
+    tr:hover { background: #fef6ee; }
+    .table-wrap { overflow-x: auto; }
+    .no-data { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
   </style>
 </head>
 <body>
   <header>
-    <h1>進銷存 + 財會 操作介面</h1>
-    <p>流程：採購單 → 收貨 → 自動入庫（交易式庫存）</p>
+    <h1>📦 進銷存 + 財會系統</h1>
+    <span class="health" id="healthStatus">檢查中...</span>
   </header>
 
-  <div class="grid">
-    <div class="card">
-      <h2>建立採購單</h2>
-      <label>採購單號</label><input id="po_number" placeholder="PO-2026-0001" />
-      <label>供應商名稱</label><select id="po_supplier"></select>
-      <label>幣別</label><select id="po_currency"><option>USD</option><option>JPY</option><option>EUR</option><option>TWD</option></select>
-      <label>日期</label><input id="po_date" type="date" />
-      <label>備註</label><input id="po_note" />
-      <button onclick="createPO()">建立採購單</button>
-      <div class="status" id="po_status"></div>
-    </div>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('purchasing')">採購</button>
+    <button class="tab" onclick="switchTab('sales')">銷售</button>
+    <button class="tab" onclick="switchTab('inventory')">庫存</button>
+    <button class="tab" onclick="switchTab('finance')">財務</button>
+  </div>
 
-    <div class="card">
-      <h2>採購單明細</h2>
-      <label>採購單號</label><select id="pol_po"></select>
-      <label>料號</label><select id="pol_item"></select>
-      <label>數量</label><input id="pol_qty" type="number" />
-      <label>原幣單價</label><input id="pol_price" type="number" step="0.0001" />
-      <button onclick="createPOLine()">新增明細</button>
-      <div class="status" id="pol_status"></div>
-    </div>
+  <!-- ==================== 採購 ==================== -->
+  <div class="tab-content active" id="tab-purchasing">
+    <div class="grid">
+      <div class="card">
+        <h2>📋 建立採購單</h2>
+        <label>採購單號</label><input id="po_number" placeholder="PO-2026-0001" />
+        <label>供應商</label><select id="po_supplier"></select>
+        <label>幣別</label><select id="po_currency"><option>USD</option><option>JPY</option><option>EUR</option><option>TWD</option></select>
+        <label>日期</label><input id="po_date" type="date" />
+        <label>備註</label><input id="po_note" />
+        <button onclick="createPO()">建立採購單</button>
+        <div class="status" id="po_status"></div>
+      </div>
 
-    <div class="card">
-      <h2>收貨單</h2>
-      <label>收貨單號</label><input id="gr_number" placeholder="GR-2026-0001" />
-      <label>採購單號</label><select id="gr_po"></select>
-      <label>批次號</label><select id="gr_batch"></select>
-      <label>庫位</label><select id="gr_location"></select>
-      <label>貨架</label><select id="gr_shelf"></select>
-      <label>日期</label><input id="gr_date" type="date" />
-      <label>備註</label><input id="gr_note" />
-      <button onclick="createGR()">建立收貨單</button>
-      <div class="status" id="gr_status"></div>
-    </div>
+      <div class="card">
+        <h2>📝 採購單明細</h2>
+        <label>採購單號</label><select id="pol_po"></select>
+        <label>料號</label><select id="pol_item"></select>
+        <label>數量</label><input id="pol_qty" type="number" min="1" />
+        <label>原幣單價</label><input id="pol_price" type="number" step="0.0001" />
+        <button onclick="createPOLine()">新增明細</button>
+        <div class="status" id="pol_status"></div>
+      </div>
 
-    <div class="card">
-      <h2>收貨明細（自動入庫）</h2>
-      <label>收貨單號</label><select id="grl_number"></select>
-      <label>料號</label><select id="grl_item"></select>
-      <label>數量</label><input id="grl_qty" type="number" />
-      <label>單位成本 (TWD)</label><input id="grl_cost" type="number" />
-      <button onclick="createGRLine()">新增明細並入庫</button>
-      <div class="status" id="grl_status"></div>
-    </div>
+      <div class="card">
+        <h2>📥 收貨入庫</h2>
+        <label>收貨單號</label><input id="gr_number" placeholder="GR-2026-0001" />
+        <label>採購單號</label><select id="gr_po"></select>
+        <label>批次號</label><select id="gr_batch"></select>
+        <label>庫位</label><select id="gr_location"></select>
+        <label>貨架</label><select id="gr_shelf"></select>
+        <label>日期</label><input id="gr_date" type="date" />
+        <label>備註</label><input id="gr_note" />
+        <button onclick="createGR()">建立收貨單</button>
+        <div class="status" id="gr_status"></div>
+      </div>
 
-    <div class="card">
-      <h2>庫存查詢</h2>
-      <label>料號（可空）</label><select id="stock_item"></select>
-      <button onclick="queryStock()">查詢</button>
-      <div class="rows" id="stock_rows"></div>
+      <div class="card">
+        <h2>📦 收貨明細（自動入庫）</h2>
+        <label>收貨單號</label><select id="grl_number"></select>
+        <label>料號</label><select id="grl_item"></select>
+        <label>數量</label><input id="grl_qty" type="number" min="1" />
+        <label>單位成本 (TWD)</label><input id="grl_cost" type="number" step="0.01" />
+        <button onclick="createGRLine()">新增明細並入庫</button>
+        <div class="status" id="grl_status"></div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>📜 採購單列表</h2>
+        <button class="secondary" onclick="loadPOList()">重新載入</button>
+        <div class="table-wrap" id="po_list"></div>
+      </div>
     </div>
   </div>
 
-  <script>
-    const api = "http://localhost:8001";
-    const today = new Date().toISOString().slice(0, 10);
-    po_date.value = today;
-    gr_date.value = today;
+  <!-- ==================== 銷售 ==================== -->
+  <div class="tab-content" id="tab-sales">
+    <div class="grid">
+      <div class="card">
+        <h2>🛒 建立銷售單</h2>
+        <label>銷售單號</label><input id="so_number" placeholder="SO-2026-0001" />
+        <label>客戶</label><select id="so_customer"></select>
+        <label>日期</label><input id="so_date" type="date" />
+        <label>備註</label><input id="so_note" />
+        <button onclick="createSO()">建立銷售單</button>
+        <div class="status" id="so_status"></div>
+      </div>
 
-    async function loadLists() {
-      await Promise.all([
-        fillSuppliers(),
-        fillItems(),
-        fillLocations(),
-        fillShelves(),
-        fillPOs(),
-        fillBatches(),
-        fillReceipts(),
-        fillStockItems()
-      ]);
+      <div class="card">
+        <h2>📝 銷售單明細</h2>
+        <label>銷售單號</label><select id="sol_so"></select>
+        <label>料號</label><select id="sol_item"></select>
+        <label>數量</label><input id="sol_qty" type="number" min="1" />
+        <label>單價 (TWD)</label><input id="sol_price" type="number" step="0.01" />
+        <button onclick="createSOLine()">新增明細</button>
+        <div class="status" id="sol_status"></div>
+      </div>
+
+      <div class="card">
+        <h2>🚚 建立出貨單</h2>
+        <label>銷售單號</label><select id="ship_so"></select>
+        <label>出貨日期</label><input id="ship_date" type="date" />
+        <label>備註</label><input id="ship_note" />
+        <button onclick="createShipment()">建立出貨單</button>
+        <div class="status" id="ship_status"></div>
+      </div>
+
+      <div class="card">
+        <h2>📦 出貨明細（自動扣庫存）</h2>
+        <label>出貨單 ID</label><select id="shipl_id"></select>
+        <label>料號</label><select id="shipl_item"></select>
+        <label>數量</label><input id="shipl_qty" type="number" min="1" />
+        <button onclick="createShipmentLine()">新增明細並出庫</button>
+        <div class="status" id="shipl_status"></div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>📜 銷售單列表</h2>
+        <button class="secondary" onclick="loadSOList()">重新載入</button>
+        <div class="table-wrap" id="so_list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 庫存 ==================== -->
+  <div class="tab-content" id="tab-inventory">
+    <div class="grid">
+      <div class="card">
+        <h2>🔍 庫存查詢</h2>
+        <label>料號（可不選）</label><select id="stock_item"></select>
+        <button onclick="queryStock()">查詢庫存</button>
+        <div class="table-wrap" id="stock_result"></div>
+      </div>
+
+      <div class="card">
+        <h2>🔧 庫存調整</h2>
+        <label>料號</label><select id="adj_item"></select>
+        <label>庫位</label><select id="adj_location"></select>
+        <label>貨架</label><select id="adj_shelf"></select>
+        <label>調整數量</label><input id="adj_qty" type="number" />
+        <label>備註</label><input id="adj_note" placeholder="盤盈/盤虧原因" />
+        <button onclick="adjustInventory()">執行調整</button>
+        <div class="status" id="adj_status"></div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>📜 庫存交易記錄</h2>
+        <label>料號篩選</label><select id="txn_item" onchange="loadTxns()"></select>
+        <div class="table-wrap" id="txn_list"></div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>💰 庫存總值報表</h2>
+        <button class="secondary" onclick="loadStockValue()">載入報表</button>
+        <div class="table-wrap" id="stock_value_report"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 財務 ==================== -->
+  <div class="tab-content" id="tab-finance">
+    <div class="grid">
+      <div class="card">
+        <h2>💳 建立應收/應付</h2>
+        <label>類型</label><select id="arap_type"><option value="AP">應付 (AP)</option><option value="AR">應收 (AR)</option></select>
+        <label>對象類型</label><select id="arap_ref_type" onchange="updateArapRef()"><option value="supplier">供應商</option><option value="customer">客戶</option></select>
+        <label>對象</label><select id="arap_ref_name"></select>
+        <label>關聯採購單</label><select id="arap_po"></select>
+        <label>關聯銷售單</label><select id="arap_so"></select>
+        <label>幣別</label><select id="arap_currency"><option>TWD</option><option>USD</option><option>JPY</option><option>EUR</option></select>
+        <label>金額</label><input id="arap_amount" type="number" step="0.01" />
+        <label>到期日</label><input id="arap_due" type="date" />
+        <button onclick="createArap()">建立</button>
+        <div class="status" id="arap_status"></div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>📊 應收/應付列表</h2>
+        <button class="secondary" onclick="loadArap()">重新載入</button>
+        <div class="table-wrap" id="arap_list"></div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>📒 進口批次成本</h2>
+        <button class="secondary" onclick="loadImportCosts()">載入報表</button>
+        <div class="table-wrap" id="import_cost_report"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer style="text-align:center; padding:16px; color:var(--muted); font-size:12px;">
+    v2.0.0 | 進銷存 + 財會系統
+  </footer>
+
+<script>
+const api = "http://localhost:8001";
+const today = new Date().toISOString().slice(0, 10);
+
+// ==================== Init ====================
+document.addEventListener('DOMContentLoaded', () => {
+  // Set date defaults
+  document.querySelectorAll('input[type=date]').forEach(el => el.value = today);
+  checkHealth();
+  loadAllLists();
+});
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+// ==================== Health ====================
+async function checkHealth() {
+  const el = document.getElementById('healthStatus');
+  try {
+    const res = await fetch(`${api}/health`);
+    const data = await res.json();
+    el.textContent = data.ok ? '✅ 系統正常' : '❌ ' + (data.error || '異常');
+    el.className = 'health ' + (data.ok ? 'ok' : 'err');
+  } catch (e) {
+    el.textContent = '❌ 無法連線 API';
+    el.className = 'health err';
+  }
+}
+
+// ==================== Helpers ====================
+function fillSelect(el, rows, allowEmpty = false, emptyLabel = '(可不選)') {
+  el.innerHTML = '';
+  if (allowEmpty) {
+    const opt = document.createElement('option');
+    opt.value = ''; opt.textContent = emptyLabel;
+    el.appendChild(opt);
+  }
+  rows.forEach(r => {
+    const opt = document.createElement('option');
+    if (typeof r === 'string') { opt.value = r; opt.textContent = r; }
+    else { opt.value = r.value; opt.textContent = r.label; }
+    el.appendChild(opt);
+  });
+}
+
+function renderTable(rows, columns) {
+  if (!rows || rows.length === 0) return '<div class="no-data">暫無資料</div>';
+  const cols = columns || Object.keys(rows[0]);
+  let html = '<table><thead><tr>';
+  cols.forEach(c => html += `<th>${c.label || c}</th>`);
+  html += '</tr></thead><tbody>';
+  rows.forEach(r => {
+    html += '<tr>';
+    cols.forEach(c => {
+      const key = c.key || c;
+      let val = r[key] ?? '';
+      if (typeof val === 'number' && !Number.isInteger(val)) val = val.toLocaleString('zh-TW', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      html += `<td>${val}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  return html;
+}
+
+async function postJson(url, payload, statusEl) {
+  try {
+    const res = await fetch(url, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok) {
+      statusEl.textContent = '✅ 成功: ' + JSON.stringify(data);
+      statusEl.className = 'status ok';
+      return data;
+    } else {
+      statusEl.textContent = '❌ ' + (data.detail || JSON.stringify(data));
+      statusEl.className = 'status err';
+      return null;
     }
+  } catch (e) {
+    statusEl.textContent = '❌ 連線失敗';
+    statusEl.className = 'status err';
+    return null;
+  }
+}
 
-    async function createPO() {
-      await postJson(`${api}/purchase-orders`, {
-        po_number: po_number.value,
-        supplier_name: po_supplier.value,
-        currency: po_currency.value,
-        po_date: po_date.value,
-        note: po_note.value
-      }, po_status);
-      await fillPOs();
-    }
+// ==================== Load Lists ====================
+async function loadAllLists() {
+  try {
+    const [suppliers, customers, items, locations, shelves, pos, batches, receipts, sos, shipments] = await Promise.all([
+      fetch(`${api}/suppliers`).then(r => r.json()),
+      fetch(`${api}/customers`).then(r => r.json()),
+      fetch(`${api}/items`).then(r => r.json()),
+      fetch(`${api}/locations`).then(r => r.json()),
+      fetch(`${api}/shelves`).then(r => r.json()),
+      fetch(`${api}/purchase-orders`).then(r => r.json()),
+      fetch(`${api}/batches`).then(r => r.json()),
+      fetch(`${api}/receipts`).then(r => r.json()),
+      fetch(`${api}/sales-orders`).then(r => r.json()),
+      fetch(`${api}/shipments`).then(r => r.json()),
+    ]);
 
-    async function createPOLine() {
-      await postJson(`${api}/purchase-order-lines`, {
-        po_number: pol_po.value,
-        item_id: pol_item.value,
-        qty: Number(pol_qty.value),
-        unit_price_foreign: Number(pol_price.value)
-      }, pol_status);
-    }
+    const supplierNames = suppliers.rows.map(r => r.name);
+    const customerNames = customers.rows.map(r => r.name);
+    const itemOpts = items.rows.map(r => ({value: r.item_id, label: `${r.item_id} - ${r.name}`}));
+    const locationNames = locations.rows.map(r => r.name);
+    const shelfCodes = shelves.rows.map(r => r.code);
+    const poNumbers = pos.rows.map(r => r.po_number);
+    const batchCodes = batches.rows;
+    const receiptNumbers = receipts.rows;
+    const soNumbers = sos.rows.map(r => r.so_number);
+    const shipOpts = shipments.rows.map(r => ({value: String(r.ship_id), label: `#${r.ship_id} (${r.so_number})`}));
 
-    async function createGR() {
-      await postJson(`${api}/goods-receipts`, {
-        receipt_number: gr_number.value,
-        po_number: gr_po.value || null,
-        batch_code: gr_batch.value || null,
-        location_name: gr_location.value,
-        shelf_code: gr_shelf.value || null,
-        receipt_date: gr_date.value,
-        note: gr_note.value
-      }, gr_status);
-      await fillReceipts();
-    }
+    // Purchasing
+    fillSelect(po_supplier, supplierNames);
+    fillSelect(pol_po, poNumbers);
+    fillSelect(pol_item, itemOpts);
+    fillSelect(gr_po, poNumbers, true);
+    fillSelect(gr_batch, batchCodes, true);
+    fillSelect(gr_location, locationNames);
+    fillSelect(gr_shelf, shelfCodes, true);
+    fillSelect(grl_number, receiptNumbers);
+    fillSelect(grl_item, itemOpts);
 
-    async function createGRLine() {
-      await postJson(`${api}/goods-receipt-lines`, {
-        receipt_number: grl_number.value,
-        item_id: grl_item.value,
-        qty: Number(grl_qty.value),
-        unit_cost_twd: Number(grl_cost.value)
-      }, grl_status);
-    }
+    // Sales
+    fillSelect(so_customer, customerNames);
+    fillSelect(sol_so, soNumbers);
+    fillSelect(sol_item, itemOpts);
+    fillSelect(ship_so, soNumbers);
+    fillSelect(shipl_id, shipOpts);
+    fillSelect(shipl_item, itemOpts);
 
-    async function queryStock() {
-      await postJson(`${api}/stock`, { item_id: stock_item.value || null }, stock_rows, true);
-    }
+    // Inventory
+    fillSelect(stock_item, itemOpts, true, '全部');
+    fillSelect(adj_item, itemOpts);
+    fillSelect(adj_location, locationNames);
+    fillSelect(adj_shelf, shelfCodes, true);
+    fillSelect(txn_item, itemOpts, true, '全部');
 
-    async function fillSuppliers() {
-      const res = await fetch(`${api}/suppliers`);
-      const data = await res.json();
-      fillSelect(po_supplier, data.rows);
-    }
+    // Finance
+    fillSelect(arap_ref_name, supplierNames);
+    fillSelect(arap_po, poNumbers, true);
+    fillSelect(arap_so, soNumbers, true);
 
-    async function fillItems() {
-      const res = await fetch(`${api}/items`);
-      const data = await res.json();
-      const rows = data.rows.map(r => ({ value: r.item_id, label: `${r.item_id} - ${r.name}` }));
-      fillSelect(pol_item, rows, true);
-      fillSelect(grl_item, rows, true);
-      fillSelect(stock_item, rows, true, true);
-    }
+    // Load initial data
+    loadPOList();
+    loadSOList();
+    loadTxns();
+  } catch (e) {
+    console.error('Failed to load lists:', e);
+  }
+}
 
-    async function fillLocations() {
-      const res = await fetch(`${api}/locations`);
-      const data = await res.json();
-      fillSelect(gr_location, data.rows);
-    }
+function updateArapRef() {
+  const refType = arap_ref_type.value;
+  if (refType === 'supplier') {
+    fetch(`${api}/suppliers`).then(r => r.json()).then(d => fillSelect(arap_ref_name, d.rows.map(r => r.name)));
+  } else {
+    fetch(`${api}/customers`).then(r => r.json()).then(d => fillSelect(arap_ref_name, d.rows.map(r => r.name)));
+  }
+}
 
-    async function fillShelves() {
-      const res = await fetch(`${api}/shelves`);
-      const data = await res.json();
-      fillSelect(gr_shelf, data.rows, true);
-    }
+// ==================== Purchasing Actions ====================
+async function createPO() {
+  const result = await postJson(`${api}/purchase-orders`, {
+    po_number: po_number.value, supplier_name: po_supplier.value,
+    currency: po_currency.value, po_date: po_date.value, note: po_note.value
+  }, po_status);
+  if (result) { await loadAllLists(); }
+}
 
-    async function fillPOs() {
-      const res = await fetch(`${api}/purchase-orders`);
-      const data = await res.json();
-      fillSelect(pol_po, data.rows);
-      fillSelect(gr_po, data.rows, true);
-    }
+async function createPOLine() {
+  await postJson(`${api}/purchase-order-lines`, {
+    po_number: pol_po.value, item_id: pol_item.value,
+    qty: Number(pol_qty.value), unit_price_foreign: Number(pol_price.value)
+  }, pol_status);
+}
 
-    async function fillBatches() {
-      const res = await fetch(`${api}/batches`);
-      const data = await res.json();
-      fillSelect(gr_batch, data.rows, true);
-    }
+async function createGR() {
+  const result = await postJson(`${api}/goods-receipts`, {
+    receipt_number: gr_number.value, po_number: gr_po.value || null,
+    batch_code: gr_batch.value || null, location_name: gr_location.value,
+    shelf_code: gr_shelf.value || null, receipt_date: gr_date.value, note: gr_note.value
+  }, gr_status);
+  if (result) { await loadAllLists(); }
+}
 
-    async function fillReceipts() {
-      const res = await fetch(`${api}/receipts`);
-      const data = await res.json();
-      fillSelect(grl_number, data.rows);
-    }
+async function createGRLine() {
+  const result = await postJson(`${api}/goods-receipt-lines`, {
+    receipt_number: grl_number.value, item_id: grl_item.value,
+    qty: Number(grl_qty.value), unit_cost_twd: Number(grl_cost.value)
+  }, grl_status);
+  if (result) { loadTxns(); queryStock(); }
+}
 
-    async function fillStockItems() {
-      const res = await fetch(`${api}/items`);
-      const data = await res.json();
-      const rows = data.rows.map(r => ({ value: r.item_id, label: `${r.item_id} - ${r.name}` }));
-      fillSelect(stock_item, rows, true, true);
-    }
+async function loadPOList() {
+  try {
+    const res = await fetch(`${api}/purchase-orders`);
+    const data = await res.json();
+    document.getElementById('po_list').innerHTML = renderTable(data.rows, [
+      {key: 'po_number', label: '單號'}, {key: 'supplier', label: '供應商'},
+      {key: 'currency', label: '幣別'}, {key: 'po_date', label: '日期'}, {key: 'note', label: '備註'}
+    ]);
+  } catch (e) { document.getElementById('po_list').innerHTML = '<div class="no-data">載入失敗</div>'; }
+}
 
-    function fillSelect(el, rows, allowEmpty, emptyIsAll) {
-      el.innerHTML = "";
-      if (allowEmpty) {
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = emptyIsAll ? "全部" : "(可不選)";
-        el.appendChild(opt);
-      }
-      rows.forEach(r => {
-        const opt = document.createElement("option");
-        if (typeof r === "string") {
-          opt.value = r;
-          opt.textContent = r;
-        } else {
-          opt.value = r.value;
-          opt.textContent = r.label;
-        }
-        el.appendChild(opt);
-      });
-    }
+// ==================== Sales Actions ====================
+async function createSO() {
+  const result = await postJson(`${api}/sales-orders`, {
+    so_number: so_number.value, customer_name: so_customer.value,
+    so_date: so_date.value, note: so_note.value
+  }, so_status);
+  if (result) { await loadAllLists(); }
+}
 
-    async function postJson(url, payload, statusEl, isQuery) {
-      try {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify(payload)
-        });
-        const text = await res.text();
-        if (isQuery) {
-          statusEl.textContent = text;
-          statusEl.className = "rows";
-          return;
-        }
-        if (res.ok) {
-          statusEl.textContent = "成功: " + text;
-          statusEl.className = "status ok";
-        } else {
-          statusEl.textContent = "失敗: " + text;
-          statusEl.className = "status err";
-        }
-      } catch (err) {
-        statusEl.textContent = "失敗: 無法連線到 API";
-        statusEl.className = "status err";
-      }
-    }
+async function createSOLine() {
+  await postJson(`${api}/sales-order-lines`, {
+    so_number: sol_so.value, item_id: sol_item.value,
+    qty: Number(sol_qty.value), unit_price_twd: Number(sol_price.value)
+  }, sol_status);
+}
 
-    loadLists();
-  </script>
+async function createShipment() {
+  const result = await postJson(`${api}/shipments`, {
+    so_number: ship_so.value, ship_date: ship_date.value, note: ship_note.value
+  }, ship_status);
+  if (result) { await loadAllLists(); }
+}
+
+async function createShipmentLine() {
+  const result = await postJson(`${api}/shipment-lines`, {
+    ship_id: Number(shipl_id.value), item_id: shipl_item.value, qty: Number(shipl_qty.value)
+  }, shipl_status);
+  if (result) { loadTxns(); queryStock(); }
+}
+
+async function loadSOList() {
+  try {
+    const res = await fetch(`${api}/sales-orders`);
+    const data = await res.json();
+    document.getElementById('so_list').innerHTML = renderTable(data.rows, [
+      {key: 'so_number', label: '單號'}, {key: 'customer', label: '客戶'},
+      {key: 'so_date', label: '日期'}, {key: 'note', label: '備註'}
+    ]);
+  } catch (e) { document.getElementById('so_list').innerHTML = '<div class="no-data">載入失敗</div>'; }
+}
+
+// ==================== Inventory Actions ====================
+async function queryStock() {
+  try {
+    const itemId = stock_item.value;
+    const url = itemId ? `${api}/stock?item_id=${encodeURIComponent(itemId)}` : `${api}/stock`;
+    const res = await fetch(url);
+    const data = await res.json();
+    document.getElementById('stock_result').innerHTML = renderTable(data.rows, [
+      {key: 'item_id', label: '料號'}, {key: 'name', label: '品名'},
+      {key: 'location', label: '庫位'}, {key: 'shelf', label: '貨架'},
+      {key: 'qty_on_hand', label: '在庫數量'}
+    ]);
+  } catch (e) { document.getElementById('stock_result').innerHTML = '<div class="no-data">查詢失敗</div>'; }
+}
+
+async function adjustInventory() {
+  const result = await postJson(`${api}/inventory-adjust`, {
+    item_id: adj_item.value, location_name: adj_location.value,
+    shelf_code: adj_shelf.value || null, qty: Number(adj_qty.value), note: adj_note.value
+  }, adj_status);
+  if (result) { loadTxns(); queryStock(); }
+}
+
+async function loadTxns() {
+  try {
+    const itemId = txn_item.value;
+    const url = itemId ? `${api}/inventory-txns?item_id=${encodeURIComponent(itemId)}` : `${api}/inventory-txns`;
+    const res = await fetch(url);
+    const data = await res.json();
+    document.getElementById('txn_list').innerHTML = renderTable(data.rows, [
+      {key: 'txn_time', label: '時間'}, {key: 'item_id', label: '料號'},
+      {key: 'name', label: '品名'}, {key: 'location', label: '庫位'},
+      {key: 'txn_type', label: '類型'}, {key: 'qty', label: '數量'},
+      {key: 'unit_cost_twd', label: '成本'}, {key: 'ref_type', label: '來源'},
+      {key: 'ref_id', label: '單號'}, {key: 'note', label: '備註'}
+    ]);
+  } catch (e) { document.getElementById('txn_list').innerHTML = '<div class="no-data">載入失敗</div>'; }
+}
+
+async function loadStockValue() {
+  try {
+    const res = await fetch(`${api}/reports/stock-value`);
+    const data = await res.json();
+    document.getElementById('stock_value_report').innerHTML = renderTable(data.rows, [
+      {key: 'item_id', label: '料號'}, {key: 'name', label: '品名'},
+      {key: 'location', label: '庫位'}, {key: 'qty', label: '數量'},
+      {key: 'unit_cost', label: '單位成本'}, {key: 'stock_value', label: '庫存總值'}
+    ]);
+  } catch (e) { document.getElementById('stock_value_report').innerHTML = '<div class="no-data">載入失敗</div>'; }
+}
+
+// ==================== Finance Actions ====================
+async function createArap() {
+  const result = await postJson(`${api}/arap`, {
+    arap_type: arap_type.value, ref_type: arap_ref_type.value,
+    ref_name: arap_ref_name.value, po_number: arap_po.value || null,
+    so_number: arap_so.value || null, currency: arap_currency.value,
+    amount: Number(arap_amount.value), due_date: arap_due.value || null
+  }, arap_status);
+  if (result) { loadArap(); }
+}
+
+async function loadArap() {
+  try {
+    const res = await fetch(`${api}/arap`);
+    const data = await res.json();
+    document.getElementById('arap_list').innerHTML = renderTable(data.rows, [
+      {key: 'arap_type', label: '類型'}, {key: 'ref_name', label: '對象'},
+      {key: 'currency', label: '幣別'}, {key: 'amount', label: '金額'},
+      {key: 'paid_amount', label: '已付'}, {key: 'due_date', label: '到期日'},
+      {key: 'status', label: '狀態'}
+    ]);
+  } catch (e) { document.getElementById('arap_list').innerHTML = '<div class="no-data">載入失敗</div>'; }
+}
+
+async function loadImportCosts() {
+  try {
+    const res = await fetch(`${api}/reports/import-costs`);
+    const data = await res.json();
+    document.getElementById('import_cost_report').innerHTML = renderTable(data.rows, [
+      {key: 'batch_code', label: '批次號'}, {key: 'arrival_date', label: '到貨日'},
+      {key: 'total_cost', label: '總成本 (TWD)'}
+    ]);
+  } catch (e) { document.getElementById('import_cost_report').innerHTML = '<div class="no-data">載入失敗</div>'; }
+}
+</script>
 </body>
 </html>

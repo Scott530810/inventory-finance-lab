@@ -24,3 +24,15 @@ INSERT INTO shelf (location_id, code) VALUES
 ((SELECT location_id FROM location WHERE name='主倉'), 'A-01-01')
 ON CONFLICT DO NOTHING;
 
+-- 基本會計科目
+INSERT INTO gl_account (code, name) VALUES
+('1100', '現金'),
+('1200', '銀行存款'),
+('1300', '應收帳款'),
+('1400', '存貨'),
+('2100', '應付帳款'),
+('4100', '銷貨收入'),
+('5100', '銷貨成本'),
+('6100', '進貨費用')
+ON CONFLICT DO NOTHING;
+
