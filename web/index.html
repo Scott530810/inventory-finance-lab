@@ -73,10 +73,89 @@
   </header>
 
   <div class="tabs">
+    <button class="tab" onclick="switchTab('master')">主檔</button>
     <button class="tab active" onclick="switchTab('purchasing')">採購</button>
     <button class="tab" onclick="switchTab('sales')">銷售</button>
     <button class="tab" onclick="switchTab('inventory')">庫存</button>
     <button class="tab" onclick="switchTab('finance')">財務</button>
+  </div>
+
+  <!-- ==================== 主檔 ==================== -->
+  <div class="tab-content" id="tab-master">
+    <div class="grid">
+      <div class="card">
+        <h2>🏭 新增供應商</h2>
+        <label>名稱</label><input id="sup_name" placeholder="供應商名稱" />
+        <label>類型</label><select id="sup_type"><option>原廠</option><option>網購</option></select>
+        <label>國家</label><input id="sup_country" placeholder="TW / JP / US" />
+        <label>聯絡人</label><input id="sup_contact" />
+        <label>電話</label><input id="sup_phone" />
+        <label>Email</label><input id="sup_email" />
+        <button onclick="createSupplier()">新增供應商</button>
+        <div class="status" id="sup_status"></div>
+      </div>
+
+      <div class="card">
+        <h2>👤 新增客戶</h2>
+        <label>名稱</label><input id="cust_name" placeholder="客戶名稱" />
+        <label>聯絡人</label><input id="cust_contact" />
+        <label>電話</label><input id="cust_phone" />
+        <label>Email</label><input id="cust_email" />
+        <label>統編</label><input id="cust_tax" />
+        <label>地址</label><input id="cust_address" />
+        <button onclick="createCustomer()">新增客戶</button>
+        <div class="status" id="cust_status"></div>
+      </div>
+
+      <div class="card">
+        <h2>📦 新增品項</h2>
+        <label>料號</label><input id="item_id" placeholder="A-001" />
+        <label>品名</label><input id="item_name" placeholder="品項名稱" />
+        <label>品牌</label><select id="item_brand"></select>
+        <label>說明</label><input id="item_desc" />
+        <label>重量 (kg)</label><input id="item_weight" type="number" step="0.001" />
+        <button onclick="createItem()">新增品項</button>
+        <div class="status" id="item_status"></div>
+      </div>
+
+      <div class="card">
+        <h2>🏷️ 新增品牌</h2>
+        <label>品牌名稱</label><input id="brand_name" placeholder="品牌名稱" />
+        <button onclick="createBrand()">新增品牌</button>
+        <div class="status" id="brand_status"></div>
+      </div>
+
+      <div class="card">
+        <h2>🏢 新增庫位</h2>
+        <label>名稱</label><input id="loc_name" placeholder="主倉" />
+        <label>類型</label><select id="loc_type"><option value="warehouse">倉庫</option><option value="store">門市</option></select>
+        <label>地址</label><input id="loc_address" />
+        <button onclick="createLocation()">新增庫位</button>
+        <div class="status" id="loc_status"></div>
+      </div>
+
+      <div class="card">
+        <h2>📍 新增貨架</h2>
+        <label>庫位</label><select id="shelf_location"></select>
+        <label>貨架代號</label><input id="shelf_code" placeholder="A-01-01" />
+        <label>備註</label><input id="shelf_note" />
+        <button onclick="createShelf()">新增貨架</button>
+        <div class="status" id="shelf_status"></div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <h2>📋 現有資料</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="secondary" style="width:auto; padding:8px 16px;" onclick="loadMasterList('suppliers')">供應商</button>
+          <button class="secondary" style="width:auto; padding:8px 16px;" onclick="loadMasterList('customers')">客戶</button>
+          <button class="secondary" style="width:auto; padding:8px 16px;" onclick="loadMasterList('items')">品項</button>
+          <button class="secondary" style="width:auto; padding:8px 16px;" onclick="loadMasterList('brands')">品牌</button>
+          <button class="secondary" style="width:auto; padding:8px 16px;" onclick="loadMasterList('locations')">庫位</button>
+          <button class="secondary" style="width:auto; padding:8px 16px;" onclick="loadMasterList('shelves')">貨架</button>
+        </div>
+        <div class="table-wrap" id="master_list"></div>
+      </div>
+    </div>
   </div>
 
   <!-- ==================== 採購 ==================== -->
@@ -348,12 +427,13 @@ async function postJson(url, payload, statusEl) {
 // ==================== Load Lists ====================
 async function loadAllLists() {
   try {
-    const [suppliers, customers, items, locations, shelves, pos, batches, receipts, sos, shipments] = await Promise.all([
+    const [suppliers, customers, items, locations, shelves, brands, pos, batches, receipts, sos, shipments] = await Promise.all([
       fetch(`${api}/suppliers`).then(r => r.json()),
       fetch(`${api}/customers`).then(r => r.json()),
       fetch(`${api}/items`).then(r => r.json()),
       fetch(`${api}/locations`).then(r => r.json()),
       fetch(`${api}/shelves`).then(r => r.json()),
+      fetch(`${api}/brands`).then(r => r.json()),
       fetch(`${api}/purchase-orders`).then(r => r.json()),
       fetch(`${api}/batches`).then(r => r.json()),
       fetch(`${api}/receipts`).then(r => r.json()),
@@ -398,6 +478,11 @@ async function loadAllLists() {
     fillSelect(adj_shelf, shelfCodes, true);
     fillSelect(txn_item, itemOpts, true, '全部');
 
+    // Master data
+    const brandNames = brands.rows.map(r => r.name);
+    fillSelect(item_brand, brandNames, true);
+    fillSelect(shelf_location, locationNames);
+
     // Finance
     fillSelect(arap_ref_name, supplierNames);
     fillSelect(arap_po, poNumbers, true);
@@ -419,6 +504,62 @@ function updateArapRef() {
   } else {
     fetch(`${api}/customers`).then(r => r.json()).then(d => fillSelect(arap_ref_name, d.rows.map(r => r.name)));
   }
+}
+
+// ==================== Master Data Actions ====================
+async function createSupplier() {
+  const result = await postJson(`${api}/suppliers`, {
+    name: sup_name.value, supplier_type: sup_type.value,
+    country: sup_country.value || null, contact: sup_contact.value || null,
+    phone: sup_phone.value || null, email: sup_email.value || null
+  }, sup_status);
+  if (result) { await loadAllLists(); }
+}
+
+async function createCustomer() {
+  const result = await postJson(`${api}/customers`, {
+    name: cust_name.value, contact: cust_contact.value || null,
+    phone: cust_phone.value || null, email: cust_email.value || null,
+    tax_id: cust_tax.value || null, address: cust_address.value || null
+  }, cust_status);
+  if (result) { await loadAllLists(); }
+}
+
+async function createBrand() {
+  const result = await postJson(`${api}/brands`, { name: brand_name.value }, brand_status);
+  if (result) { await loadAllLists(); }
+}
+
+async function createItem() {
+  const result = await postJson(`${api}/items`, {
+    item_id: item_id.value, name: item_name.value,
+    brand_name: item_brand.value || null,
+    description: item_desc.value || null,
+    package_weight_kg: item_weight.value ? Number(item_weight.value) : null
+  }, item_status);
+  if (result) { await loadAllLists(); }
+}
+
+async function createLocation() {
+  const result = await postJson(`${api}/locations`, {
+    name: loc_name.value, type: loc_type.value, address: loc_address.value || null
+  }, loc_status);
+  if (result) { await loadAllLists(); }
+}
+
+async function createShelf() {
+  const result = await postJson(`${api}/shelves`, {
+    location_name: shelf_location.value, code: shelf_code.value, note: shelf_note.value || null
+  }, shelf_status);
+  if (result) { await loadAllLists(); }
+}
+
+async function loadMasterList(type) {
+  try {
+    const res = await fetch(`${api}/${type}`);
+    const data = await res.json();
+    document.getElementById('master_list').innerHTML = renderTable(data.rows);
+  } catch (e) { document.getElementById('master_list').innerHTML = '<div class="no-data">載入失敗</div>'; }
 }
 
 // ==================== Purchasing Actions ====================

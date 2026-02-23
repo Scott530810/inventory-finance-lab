@@ -108,6 +108,42 @@ class ImportCostIn(BaseModel):
     amount_twd: float
     note: str | None = None
 
+class SupplierIn(BaseModel):
+    name: str
+    supplier_type: str  # 原廠 / 網購
+    country: str | None = None
+    contact: str | None = None
+    phone: str | None = None
+    email: str | None = None
+
+class CustomerIn(BaseModel):
+    name: str
+    contact: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    tax_id: str | None = None
+    address: str | None = None
+
+class BrandIn(BaseModel):
+    name: str
+
+class ItemIn(BaseModel):
+    item_id: str
+    name: str
+    brand_name: str | None = None
+    description: str | None = None
+    package_weight_kg: float | None = None
+
+class LocationIn(BaseModel):
+    name: str
+    type: str  # warehouse / store
+    address: str | None = None
+
+class ShelfIn(BaseModel):
+    location_name: str
+    code: str
+    note: str | None = None
+
 class FxRateIn(BaseModel):
     currency: str
     rate_to_twd: float
@@ -159,6 +195,84 @@ def health():
         return {"ok": True, "version": "2.0.0"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+# ==================== Master Data CRUD ====================
+
+@app.post("/suppliers")
+def create_supplier(payload: SupplierIn):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO supplier (name, supplier_type, country, contact, phone, email) VALUES (%s, %s, %s, %s, %s, %s) RETURNING supplier_id",
+                (payload.name, payload.supplier_type, payload.country, payload.contact, payload.phone, payload.email),
+            )
+            return {"supplier_id": cur.fetchone()[0]}
+
+@app.post("/customers")
+def create_customer(payload: CustomerIn):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO customer (name, contact, phone, email, tax_id, address) VALUES (%s, %s, %s, %s, %s, %s) RETURNING customer_id",
+                (payload.name, payload.contact, payload.phone, payload.email, payload.tax_id, payload.address),
+            )
+            return {"customer_id": cur.fetchone()[0]}
+
+@app.post("/brands")
+def create_brand(payload: BrandIn):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO brand (name) VALUES (%s) ON CONFLICT DO NOTHING RETURNING brand_id", (payload.name,))
+            row = cur.fetchone()
+            if row:
+                return {"brand_id": row[0]}
+            brand_id = _get_one(cur, "SELECT brand_id FROM brand WHERE name = %s", (payload.name,))
+            return {"brand_id": brand_id, "message": "already exists"}
+
+@app.get("/brands")
+def list_brands():
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT brand_id, name FROM brand ORDER BY name")
+            return {"rows": [{"brand_id": r[0], "name": r[1]} for r in cur.fetchall()]}
+
+@app.post("/items")
+def create_item(payload: ItemIn):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            brand_id = None
+            if payload.brand_name:
+                brand_id = _get_one(cur, "SELECT brand_id FROM brand WHERE name = %s", (payload.brand_name,))
+            cur.execute(
+                "INSERT INTO item (item_id, name, brand_id, description, package_weight_kg) VALUES (%s, %s, %s, %s, %s) RETURNING item_id",
+                (payload.item_id, payload.name, brand_id, payload.description, payload.package_weight_kg),
+            )
+            return {"item_id": cur.fetchone()[0]}
+
+@app.post("/locations")
+def create_location(payload: LocationIn):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO location (name, type, address) VALUES (%s, %s, %s) RETURNING location_id",
+                (payload.name, payload.type, payload.address),
+            )
+            return {"location_id": cur.fetchone()[0]}
+
+@app.post("/shelves")
+def create_shelf(payload: ShelfIn):
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            location_id = _require(
+                _get_one(cur, "SELECT location_id FROM location WHERE name = %s", (payload.location_name,)),
+                "Location not found"
+            )
+            cur.execute(
+                "INSERT INTO shelf (location_id, code, note) VALUES (%s, %s, %s) RETURNING shelf_id",
+                (location_id, payload.code, payload.note),
+            )
+            return {"shelf_id": cur.fetchone()[0]}
 
 
 # ==================== List endpoints (GET, with pagination) ====================
